@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from app.key_rotation import split_api_keys
 
 BASE_DIR  = Path(__file__).resolve().parent.parent
 
@@ -14,6 +15,7 @@ OUTPUT_JSON_PATH = OUTPUT_FOLDER / "all_cvs.json"
 
 # ── Gemini settings ───────────────────────────────────────────────────────────
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_API_KEYS = split_api_keys(GEMINI_API_KEY)
 GEMINI_MODEL   = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
 
 # ── Retry settings ────────────────────────────────────────────────────────────

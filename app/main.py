@@ -3,7 +3,6 @@
 # No text extraction. PDF goes directly to Gemini.
 
 import json
-import time
 import traceback
 from pathlib import Path
 from typing import Callable, Optional
@@ -12,10 +11,6 @@ from app import config
 from app.file_helper import ensure_output_folder, get_pdf_files
 from app.gemini_parser import parse_cv
 from app.pdf_generator import generate_individual_pdf
-
-# Seconds to wait between successive Gemini calls (free-tier protection)
-_INTER_FILE_DELAY = 35
-
 
 def _log(message: str, callback: Optional[Callable[[str], None]]) -> None:
     print(message)
@@ -54,7 +49,7 @@ def process_folder(
     }
 
     # ── Validate API key ──────────────────────────────────────────────────────
-    if not config.GEMINI_API_KEY:
+    if not config.GEMINI_API_KEYS:
         raise EnvironmentError(
             "GEMINI_API_KEY is not set in your .env file.\n"
             "Please add your Gemini API key and restart the app."
@@ -63,6 +58,7 @@ def process_folder(
     # ── Ensure output folder ──────────────────────────────────────────────────
     ensure_output_folder()
     _log("Output folder ready.", status_callback)
+    _log(f"Loaded {len(config.GEMINI_API_KEYS)} Gemini API key(s). Per-key cooldown: 35s.", status_callback)
 
     # ── Discover PDF files ────────────────────────────────────────────────────
     try:
@@ -88,7 +84,7 @@ def process_folder(
         try:
             # Send PDF directly to Gemini — no text extraction
             _log("  → Uploading PDF to Gemini for analysis...", status_callback)
-            cv_data = parse_cv(pdf_path)
+            cv_data = parse_cv(pdf_path, log=lambda message: _log(message, status_callback))
 
             candidate_name = cv_data.get("candidate_name", "Unknown")
             _log(
@@ -116,16 +112,6 @@ def process_folder(
                 status_callback,
             )
             continue
-
-        finally:
-            # Wait between files to respect free-tier rate limits
-            if idx < len(pdf_files):
-                _log(
-                    f"  ⏱ Waiting {_INTER_FILE_DELAY}s before next file "
-                    f"(free-tier rate limit protection)...",
-                    status_callback,
-                )
-                time.sleep(_INTER_FILE_DELAY)
 
     # ── Save combined JSON ────────────────────────────────────────────────────
     if successful_cvs:

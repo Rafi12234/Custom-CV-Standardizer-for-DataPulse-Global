@@ -8,8 +8,10 @@ from pathlib import Path
 from google import genai
 from google.genai import types
 
+from app.key_rotation import RoundRobinKeys
+
 from app.config import (
-    GEMINI_API_KEY,
+    GEMINI_API_KEYS,
     GEMINI_MODEL,
     RETRY_INITIAL_WAIT,
     RETRY_MAX_ATTEMPTS,
@@ -237,22 +239,14 @@ Return only the JSON object now.
 
 # ── Gemini client ─────────────────────────────────────────────────────────────
 
-_client: genai.Client | None = None
+_key_pool = RoundRobinKeys(GEMINI_API_KEYS)
+_clients: dict[int, genai.Client] = {}
 
 
-def _get_client() -> genai.Client:
-    global _client
-
-    if _client is None:
-        if not GEMINI_API_KEY:
-            raise EnvironmentError(
-                "GEMINI_API_KEY is not set. "
-                "Please add your API key to the .env file."
-            )
-
-        _client = genai.Client(api_key=GEMINI_API_KEY)
-
-    return _client
+def _get_client(index: int, key: str) -> genai.Client:
+    if index not in _clients:
+        _clients[index] = genai.Client(api_key=key)
+    return _clients[index]
 
 
 # ── JSON extraction ───────────────────────────────────────────────────────────
@@ -351,8 +345,7 @@ def _retry_reason(exc: Exception) -> str:
 
 # ── File upload / delete ──────────────────────────────────────────────────────
 
-def _upload_pdf(pdf_path: Path) -> object:
-    client = _get_client()
+def _upload_pdf(pdf_path: Path, client: genai.Client) -> object:
 
     with open(pdf_path, "rb") as file:
         uploaded_file = client.files.upload(
@@ -366,16 +359,19 @@ def _upload_pdf(pdf_path: Path) -> object:
     return uploaded_file
 
 
-def _delete_uploaded_file(uploaded_file: object) -> None:
+def _delete_uploaded_file(uploaded_file: object, client: genai.Client) -> None:
     try:
-        _get_client().files.delete(name=uploaded_file.name)
+        client.files.delete(name=uploaded_file.name)
     except Exception:
         pass
 
 
 # ── Core call with retry ──────────────────────────────────────────────────────
 
-def _call_gemini_with_retry(pdf_path: Path) -> str:
+def _call_gemini_with_retry(pdf_path: Path, log=print) -> str:
+    key_index, key = _key_pool.next_key()
+    client = _get_client(key_index, key)
+    log(f"  → Using Gemini API key #{key_index + 1}/{len(GEMINI_API_KEYS)}")
     wait = RETRY_INITIAL_WAIT
     last_error = None
 
@@ -391,9 +387,13 @@ def _call_gemini_with_retry(pdf_path: Path) -> str:
                     f"(attempt {attempt}/{RETRY_MAX_ATTEMPTS})..."
                 )
 
-            uploaded_file = _upload_pdf(pdf_path)
+            _key_pool.wait_until_ready(key_index, log)
+            _key_pool.mark_used(key_index)
+            uploaded_file = _upload_pdf(pdf_path, client)
 
-            response = _get_client().models.generate_content(
+            # Measure the next cooldown from the actual generation request.
+            _key_pool.mark_used(key_index)
+            response = client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=[uploaded_file, _PROMPT],
                 config=types.GenerateContentConfig(
@@ -448,7 +448,7 @@ def _call_gemini_with_retry(pdf_path: Path) -> str:
 
         finally:
             if uploaded_file is not None:
-                _delete_uploaded_file(uploaded_file)
+                _delete_uploaded_file(uploaded_file, client)
 
     raise RuntimeError(
         f"Retry loop ended unexpectedly for '{pdf_path.name}'.\n"
@@ -784,13 +784,13 @@ def _normalize_education(items: list) -> list:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def parse_cv(pdf_path: Path) -> dict:
+def parse_cv(pdf_path: Path, log=print) -> dict:
     """
     Send the PDF directly to Gemini for analysis.
     Returns structured CV data as a Python dictionary.
     """
 
-    raw_text = _call_gemini_with_retry(pdf_path)
+    raw_text = _call_gemini_with_retry(pdf_path, log)
     parsed = _extract_json(raw_text)
 
     parsed["source_file"] = pdf_path.name
