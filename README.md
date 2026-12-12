@@ -77,7 +77,19 @@ Open **http://127.0.0.1:8000**. Your existing .env is used on the server. Upload
 
 The desktop launcher remains available via `python run.py`.
 
-This is a **local testing edition** bound to 127.0.0.1. Do not expose it publicly as-is. Before deployment, configure real authentication, HTTPS, production request/body limits, durable job handling if needed, and review candidate-data privacy and provider terms. For free-tier testing use fictional or properly anonymized documents. Never commit API keys.
+The local launcher binds to 127.0.0.1. For online pilot testing, use the Render setup below. For free-tier testing use fictional or properly anonymized documents. Never commit API keys.
+
+## Render deployment (free pilot)
+
+1. Sign in to https://dashboard.render.com with GitHub.
+2. Choose New > Blueprint and connect this repository on main. Render reads the root render.yaml. Review the plan (Free).
+3. Enter GEMINI_API_KEY (existing comma-separated keys), GEMINI_MODEL (your working model), and CV_WEB_PASSWORD (a strong unique password, at least 16 characters). CV_WEB_USERNAME defaults to datapulse.
+4. Deploy and open the assigned HTTPS onrender.com URL. The browser asks for your username and password.
+5. Upload fictional/anonymized CVs and download results before leaving. No separate frontend deployment is required.
+
+Alternatively create a Python Web Service manually, with build command `pip install -r requirements.txt`, start command `uvicorn app.web:app --host 0.0.0.0 --port $PORT --workers 1`, health check `/health`, and the same environment variables. Render supplies the hostname automatically.
+
+Online mode requires password protection, uses secure workspace cookies, and reduces limits to 5 MB per PDF, 20 MB per batch (up to 20 files), two retained/queued batches, 20 MB output per batch, and 30-minute result retention (pruned on later requests). Free servers may sleep or restart, clearing all jobs. Keep the browser open during processing. Shared HTTP Basic authentication is suitable only for a small trusted pilot; production use needs per-user access controls, stronger abuse prevention, durable jobs, and an authorized AI data-processing arrangement.
 
 ## Output
 

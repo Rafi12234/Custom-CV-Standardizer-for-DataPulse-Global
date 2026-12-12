@@ -1,5 +1,8 @@
 """Local-first web interface. One worker shares the existing Gemini key pool."""
+import base64
+import binascii
 import io
+import os
 import json
 import re
 import secrets
@@ -22,23 +25,48 @@ from app.gemini_parser import parse_cv
 from app.pdf_generator import generate_individual_pdf
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+RENDER_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+CLOUD = bool(RENDER_HOST or os.getenv("RENDER") == "true")
+WEB_USERNAME = os.getenv("CV_WEB_USERNAME", "datapulse")
+WEB_PASSWORD = os.getenv("CV_WEB_PASSWORD", "")
+if CLOUD and (not RENDER_HOST or len(WEB_PASSWORD) < 16):
+    raise RuntimeError("Set CV_WEB_PASSWORD (at least 16 characters) and use Render's external hostname.")
 MAX_FILES = 20
-MAX_FILE_BYTES = 10 * 1024 * 1024
-MAX_BATCH_BYTES = 60 * 1024 * 1024
-MAX_OUTPUT_BYTES = 80 * 1024 * 1024
-MAX_JOBS = 6
-TTL = 3600
+MAX_FILE_BYTES = (5 if CLOUD else 10) * 1024 * 1024
+MAX_BATCH_BYTES = (20 if CLOUD else 60) * 1024 * 1024
+MAX_OUTPUT_BYTES = (20 if CLOUD else 80) * 1024 * 1024
+MAX_JOBS = 2 if CLOUD else 6
+TTL = 1800 if CLOUD else 3600
 COOKIE = "cv_workspace"
 LOCK = RLock()
 JOBS = {}
 EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cv-web")
 app = FastAPI(title="DataPulse CV Studio", docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=[RENDER_HOST] if CLOUD else ["127.0.0.1", "localhost", "testserver"])
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
 @app.middleware("http")
 async def security_headers(request, call_next):
+    if WEB_PASSWORD and request.url.path != "/health":
+        authorization = request.headers.get("authorization", "")
+        try:
+            scheme, encoded = authorization.split(" ", 1)
+            if scheme.lower() != "basic":
+                raise ValueError("Unsupported authorization scheme")
+            username, password = base64.b64decode(encoded, validate=True).decode("utf-8").split(":", 1)
+            valid = secrets.compare_digest(username.encode(), WEB_USERNAME.encode()) & secrets.compare_digest(password.encode(), WEB_PASSWORD.encode())
+        except (ValueError, UnicodeError, binascii.Error):
+            valid = False
+        if not valid:
+            return Response("Authentication required.", status_code=401,
+                            headers={"WWW-Authenticate": 'Basic realm="DataPulse CV Studio", charset="UTF-8"', "Cache-Control": "no-store"})
+    if request.method == "POST" and request.url.path == "/api/jobs":
+        length = request.headers.get("content-length")
+        if length is None or not length.isdecimal():
+            return Response("Upload length required.", status_code=411)
+        if int(length) > MAX_BATCH_BYTES + 1024 * 1024:
+            return Response("Upload too large.", status_code=413)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -49,7 +77,14 @@ async def security_headers(request, call_next):
         "img-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; "
         "frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
     )
+    if CLOUD:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 def prune():
@@ -159,7 +194,7 @@ def index(request: Request):
     token = request.cookies.get(COOKIE, "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
         response.set_cookie(COOKIE, secrets.token_urlsafe(32), httponly=True,
-                            samesite="strict", secure=request.url.scheme == "https")
+                            samesite="strict", secure=CLOUD or request.url.scheme == "https")
     return response
 
 

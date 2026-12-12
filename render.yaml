@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: datapulse-cv-standardizer
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.web:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: CV_WEB_PASSWORD
+        sync: false
+      - key: CV_WEB_USERNAME
+        value: datapulse
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: RETRY_MAX_ATTEMPTS
+        value: "5"
+      - key: RETRY_INITIAL_WAIT
+        value: "15"
