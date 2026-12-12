@@ -382,7 +382,7 @@ def _call_gemini_with_retry(pdf_path: Path, log=print) -> str:
             if attempt == 1:
                 print("  → Uploading PDF to Gemini for analysis...")
             else:
-                print(
+                log(
                     f"  → Uploading PDF to Gemini for analysis "
                     f"(attempt {attempt}/{RETRY_MAX_ATTEMPTS})..."
                 )
@@ -425,7 +425,7 @@ def _call_gemini_with_retry(pdf_path: Path, log=print) -> str:
             if _is_retryable_error(exc):
                 if attempt < RETRY_MAX_ATTEMPTS:
                     reason = _retry_reason(exc)
-                    print(
+                    log(
                         f"\n  ⚠ [{reason}]"
                         f"\n  Attempt {attempt}/{RETRY_MAX_ATTEMPTS} failed "
                         f"for '{pdf_path.name}'."

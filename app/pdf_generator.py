@@ -984,7 +984,7 @@ def _merge_pdfs(
 
 # ── Public entry point ────────────────────────────────────────────────────────
 
-def generate_individual_pdf(cv: dict) -> Path:
+def generate_individual_pdf(cv: dict, output_folder: Path | None = None) -> Path:
     """
     Generate one custom-designed balanced standardized PDF.
 
@@ -1004,7 +1004,9 @@ def generate_individual_pdf(cv: dict) -> Path:
     source_file = _val(cv.get("source_file", ""), "")
     source_stem = sanitize_filename(Path(source_file).stem) if source_file else safe_name
 
-    final_path = str(OUTPUT_FOLDER / f"{source_stem}_{safe_name}_CV.pdf")
+    destination = Path(output_folder) if output_folder is not None else OUTPUT_FOLDER
+    destination.mkdir(parents=True, exist_ok=True)
+    final_path = str(destination / f"{source_stem}_{safe_name}_CV.pdf")
 
     styles = _make_styles()
 

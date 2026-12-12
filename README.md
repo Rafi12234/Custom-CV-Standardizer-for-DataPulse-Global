@@ -62,6 +62,23 @@ Run the app:
 python run.py
 ```
 
+## Browser version (local)
+
+The browser dashboard uses FastAPI and a custom responsive HTML/CSS/JavaScript interface. No Node.js is required. It reuses the existing Gemini parser, key rotation and branded PDF renderer.
+
+After pulling the latest changes, activate your virtual environment and install the updated requirements:
+
+```powershell
+python -m pip install -r requirements.txt
+python web_run.py
+```
+
+Open **http://127.0.0.1:8000**. Your existing .env is used on the server. Upload up to 20 PDFs (10 MB per file, 60 MB per batch, 50 pages per PDF), review processing progress, and preview or download individual PDFs, JSON, or a combined ZIP. Each browser workspace has its own batch; the shared worker processes jobs sequentially. Completed results are temporary and expire after an hour (cleaned on subsequent requests); a new batch replaces the previous results. Restarting the server clears all results.
+
+The desktop launcher remains available via `python run.py`.
+
+This is a **local testing edition** bound to 127.0.0.1. Do not expose it publicly as-is. Before deployment, configure real authentication, HTTPS, production request/body limits, durable job handling if needed, and review candidate-data privacy and provider terms. For free-tier testing use fictional or properly anonymized documents. Never commit API keys.
+
 ## Output
 
 ```
