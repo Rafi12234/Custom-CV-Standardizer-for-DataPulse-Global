@@ -8,7 +8,7 @@ from pathlib import Path
 from google import genai
 from google.genai import types
 
-from app.key_rotation import RoundRobinKeys
+from app.key_rotation import AvailableKeys
 
 from app.config import (
     GEMINI_API_KEYS,
@@ -239,13 +239,14 @@ Return only the JSON object now.
 
 # ── Gemini client ─────────────────────────────────────────────────────────────
 
-_key_pool = RoundRobinKeys(GEMINI_API_KEYS)
+_key_pool = AvailableKeys(GEMINI_API_KEYS)
 _clients: dict[int, genai.Client] = {}
 
 
 def _get_client(index: int, key: str) -> genai.Client:
     if index not in _clients:
-        _clients[index] = genai.Client(api_key=key)
+        _clients[index] = genai.Client(api_key=key, http_options=types.HttpOptions(
+            timeout=45000, retry_options=types.HttpRetryOptions(attempts=1)))
     return _clients[index]
 
 
@@ -368,30 +369,38 @@ def _delete_uploaded_file(uploaded_file: object, client: genai.Client) -> None:
 
 # ── Core call with retry ──────────────────────────────────────────────────────
 
+def _error_code(exc: Exception):
+    code = getattr(exc, "code", None)
+    if isinstance(code, int):
+        return code
+    match = re.search(r"\b(400|401|403|408|429|500|502|503|504)\b", str(exc))
+    return int(match.group(1)) if match else None
+
+
+def _retry_after(exc: Exception) -> float:
+    """Honor an explicit retry delay when present in the provider error."""
+    text = str(exc)
+    values = re.findall(r"""(?:retryDelay|retry_delay)['"]?\s*:\s*['"]?(\d+(?:\.\d+)?)s""", text)
+    values += re.findall(r"retry in\s+(\d+(?:\.\d+)?)\s*s", text, re.I)
+    return max([60.0] + [float(value) for value in values])
+
+
 def _call_gemini_with_retry(pdf_path: Path, log=print) -> str:
-    key_index, key = _key_pool.next_key()
-    client = _get_client(key_index, key)
-    log(f"  → Using Gemini API key #{key_index + 1}/{len(GEMINI_API_KEYS)}")
-    wait = RETRY_INITIAL_WAIT
+    wait = max(1, RETRY_INITIAL_WAIT)
     last_error = None
+    # After a quota response, retry only on that credential; never rotate
+    # credentials to sidestep a provider/project quota.
+    pinned_key = None
 
-    for attempt in range(1, RETRY_MAX_ATTEMPTS + 1):
+    for attempt in range(1, max(1, RETRY_MAX_ATTEMPTS) + 1):
+        key_index, key = _key_pool.acquire(log, only=pinned_key)
+        log(f"  → Using Gemini API key #{key_index + 1}/{len(GEMINI_API_KEYS)}"
+            + (f" (attempt {attempt}/{RETRY_MAX_ATTEMPTS})" if attempt > 1 else ""))
         uploaded_file = None
-
+        client = None
         try:
-            if attempt == 1:
-                print("  → Uploading PDF to Gemini for analysis...")
-            else:
-                log(
-                    f"  → Uploading PDF to Gemini for analysis "
-                    f"(attempt {attempt}/{RETRY_MAX_ATTEMPTS})..."
-                )
-
-            _key_pool.wait_until_ready(key_index, log)
-            _key_pool.mark_used(key_index)
+            client = _get_client(key_index, key)
             uploaded_file = _upload_pdf(pdf_path, client)
-
-            # Measure the next cooldown from the actual generation request.
             _key_pool.mark_used(key_index)
             response = client.models.generate_content(
                 model=GEMINI_MODEL,
@@ -401,59 +410,50 @@ def _call_gemini_with_retry(pdf_path: Path, log=print) -> str:
                     temperature=0.1,
                 ),
             )
-
             raw_text = response.text
-
             if not raw_text or not raw_text.strip():
-                raise RuntimeError(
-                    f"Gemini returned an empty response for '{pdf_path.name}'."
-                )
-
+                raise RuntimeError("Gemini returned an empty response.")
             return raw_text
 
         except Exception as exc:
             last_error = exc
+            code = _error_code(exc)
+            message = str(exc).lower()
 
             if _is_zero_quota_error(exc):
-                raise RuntimeError(
-                    "Gemini quota is 0 for this Google project/API key. "
-                    "Retrying will not fix this. Use another Gemini API key "
-                    "from a project with active quota or enable billing/quota. "
-                    f"Original error: {exc}"
-                ) from exc
+                _key_pool.disable(key_index)
+                raise RuntimeError("Gemini quota is 0 for this Google project/API key. "
+                                   "Check model availability and project billing/quota.") from exc
 
-            if _is_retryable_error(exc):
-                if attempt < RETRY_MAX_ATTEMPTS:
-                    reason = _retry_reason(exc)
-                    log(
-                        f"\n  ⚠ [{reason}]"
-                        f"\n  Attempt {attempt}/{RETRY_MAX_ATTEMPTS} failed "
-                        f"for '{pdf_path.name}'."
-                        f"\n  Waiting {wait}s before retry {attempt + 1}...\n"
-                    )
-
-                    time.sleep(wait)
-                    wait = min(wait * 2, 120)
-                    continue
-
-                raise RuntimeError(
-                    f"Gemini failed for '{pdf_path.name}' "
-                    f"after {RETRY_MAX_ATTEMPTS} attempts.\n"
-                    f"Last error: {exc}"
-                ) from exc
-
-            raise RuntimeError(
-                f"Gemini API call failed for '{pdf_path.name}': {exc}"
-            ) from exc
+            if code == 429 or any(s in message for s in ("resource_exhausted", "rate limit", "rate_limit", "quota exceeded")):
+                pinned_key = key_index
+                delay = max(wait, _retry_after(exc))
+                _key_pool.pause_all(delay)
+                log(f"  ⚠ Provider rate limit. Respecting a {delay:.1f}s backoff.")
+            elif code == 401 or "api_key_invalid" in message or "api key not valid" in message:
+                _key_pool.disable(key_index)
+                log(f"  ⚠ API key #{key_index + 1} is invalid; selecting another authorized key.")
+                if pinned_key is not None:
+                    raise RuntimeError("Gemini credential invalid after quota response.") from exc
+            elif code in (408, 500, 502, 503, 504) or (
+                code is None and (_is_retryable_error(exc) or "empty response" in message
+                                  or "connection" in message or "timed out" in message
+                                  or "timeout" in type(exc).__name__.lower())
+            ):
+                _key_pool.defer(key_index, wait)
+                log(f"  ↻ API key #{key_index + 1} temporarily unavailable; "
+                    "retrying with the longest-idle ready key." if pinned_key is None else
+                    f"  ↻ API key #{key_index + 1} temporarily unavailable; retrying after backoff.")
+            else:
+                raise RuntimeError(f"Gemini API call failed for '{pdf_path.name}': {exc}") from exc
+            wait = min(wait * 2, 120)
 
         finally:
-            if uploaded_file is not None:
+            if uploaded_file is not None and client is not None:
                 _delete_uploaded_file(uploaded_file, client)
 
-    raise RuntimeError(
-        f"Retry loop ended unexpectedly for '{pdf_path.name}'.\n"
-        f"Last error: {last_error}"
-    )
+    raise RuntimeError(f"Gemini failed for '{pdf_path.name}' after "
+                       f"{RETRY_MAX_ATTEMPTS} attempts: {last_error}") from last_error
 
 
 # ── Post-processing helpers ───────────────────────────────────────────────────

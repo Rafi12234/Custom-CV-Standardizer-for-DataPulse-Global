@@ -75,6 +75,8 @@ function rowAction(label, glyph, href, previewTitle){
 function renderResults(data){
   const items=data.items,done=items.filter(i=>i.state==="done").length,failed=items.filter(i=>i.state==="failed").length;
   stats(items.length,done,failed);stage(data.state);
+  const current=items.find(i=>i.state==="processing");
+  $("current-task").textContent=data.state==="done"?(failed?done+" completed · "+failed+" need attention":"All "+done+" CVs are ready."):(current?"Processing: "+current.name:"Waiting for processing…");
   $("empty-results").hidden=items.length>0;$("table-wrap").hidden=!items.length;
   const body=$("results-body");
   const signature=JSON.stringify(items);
@@ -128,7 +130,7 @@ async function reset(){
   clearTimeout(state.timer);state.id=null;sessionStorage.removeItem("cvBatch");state.files=[];state.lastLog="";
   $("consent").checked=false;setLink("zip-download",null);setLink("json-download",null);
   $("results-body").replaceChildren();delete $("results-body").dataset.signature;$("table-wrap").hidden=true;$("empty-results").hidden=false;
-  $("log").replaceChildren(el("p","","· Workspace ready. Upload PDFs to begin."));notice("");stage("idle");renderFiles();$("upload").scrollIntoView({behavior:"smooth"});
+  $("log").replaceChildren(el("p","","· Workspace ready. Upload PDFs to begin."));notice("");stage("idle");$("current-task").textContent="Select PDFs to get started.";renderFiles();$("upload").scrollIntoView({behavior:"smooth"});
 }
 $("dropzone").addEventListener("click",()=>$("file-input").click());
 $("file-input").addEventListener("change",event=>{addFiles(event.target.files);event.target.value="";});
@@ -146,7 +148,7 @@ document.querySelectorAll(".nav-link").forEach(node=>node.addEventListener("clic
   setLink("zip-download",null);setLink("json-download",null);
   try{
     const config=await request("/api/config");state.config=config;state.ready=config.key_count>0;
-    $("engine-state").textContent=state.ready?"Gemini engine ready":"API key required";$("engine-dot").className="dot "+(state.ready?"ok":"bad");
+    $("engine-state").textContent=state.ready?"AI configured":"API key required";$("engine-dot").className="dot "+(state.ready?"ok":"bad");
     $("engine-model").textContent=config.model;$("engine-keys").textContent=config.key_count+" configured API key(s)";
     $("limits").textContent="PDF only · "+config.max_files+" files · "+config.max_file_mb+" MB each · "+config.max_batch_mb+" MB total";
     if(!state.ready)notice("Add GEMINI_API_KEY to .env and restart the local server.");

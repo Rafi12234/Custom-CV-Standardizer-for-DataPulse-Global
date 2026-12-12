@@ -48,7 +48,7 @@ RETRY_MAX_ATTEMPTS=5
 RETRY_INITIAL_WAIT=15
 ```
 
-Keys are used in round-robin order, one per CV. Each key has a 35-second minimum interval between generation requests; only the remaining cooldown is waited on reuse. Retries stay on the assigned key, with the existing backoff. A single key still works. Gemini quotas are per Google Cloud project, so keys in the same project share quota. Use only authorized credentials and respect the applicable project quotas.
+The scheduler selects the longest-idle ready credential with a 35-second per-key cooldown. Temporary server failures, timeouts and invalid credentials trigger bounded failover to other ready credentials. Rate-limit responses instead pause the pool and retry on the same credential; zero-quota responses are reported without trying to circumvent project limits. A 45-second HTTP timeout is used per SDK request (not a total CV deadline). A single key still works. Gemini quotas are per Google Cloud project, so keys in the same project share quota. Use only authorized credentials and respect the applicable project quotas.
 
 Convert the custom font (one time only):
 

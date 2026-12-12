@@ -23,51 +23,37 @@
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   </svg>
-  <aside class="sidebar">
-    <a class="brand" href="/" aria-label="DataPulse CV Studio home"><span class="brand-icon"><i></i><i></i><i></i></span><span>DataPulse<span class="brand-sub">GLOBAL / CV STUDIO</span></span></a>
-    <div class="nav-label">WORKSPACE</div>
-    <nav aria-label="Workspace"><a class="nav-link active" href="#workspace"><svg><use href="#i-grid"/></svg> Overview</a><a class="nav-link" href="#upload"><svg><use href="#i-upload"/></svg> Upload CVs</a><a class="nav-link" href="#results"><svg><use href="#i-file"/></svg> Results</a><a class="nav-link" href="#activity"><svg><use href="#i-clock"/></svg> Activity</a></nav>
-    <div class="side-bottom">
-      <div class="engine"><div class="engine-top"><span class="dot" id="engine-dot"></span><strong id="engine-state">Checking engine</strong></div><p id="engine-model">Gemini AI</p><small id="engine-keys">Connecting to server…</small></div>
-      <div class="side-footer"><svg><use href="#i-lock"/></svg><span>Local workspace<br><small>Results are workspace-scoped</small></span></div>
-    </div>
-  </aside>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon"><i></i><i></i><i></i></span><span>DataPulse <span class="brand-sub">GLOBAL</span></span></div>
+    <div class="engine" title="Configured credentials; availability is checked during processing"><span id="engine-dot" class="dot"></span><strong id="engine-state">Connecting…</strong><span id="engine-model" hidden></span><span id="engine-keys" hidden></span></div>
+  </header>
   <main id="workspace">
-    <header class="topbar"><span class="breadcrumb">Workspace <b>/</b> CV standardizer</span><span class="environment"><span></span> LOCAL EDITION</span></header>
-    <section class="hero">
-      <div class="hero-copy"><div class="eyebrow"><svg><use href="#i-spark"/></svg> INTELLIGENT DOCUMENT PROCESSING</div><h1>Every CV.<br><em>One standard.</em></h1><p>Turn varied resumes into polished, company-branded documents with a single streamlined workflow.</p><a href="#upload" class="hero-link">Start a new batch <svg><use href="#i-arrow"/></svg></a></div>
-      <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="mini-doc back-doc"><span></span><span></span><span></span></div><div class="mini-doc front-doc"><div class="doc-header"><i></i><b>STANDARDIZED CV</b></div><div class="doc-rule"></div><div class="doc-body"><div><i></i><i></i><i></i><i></i><i></i></div><div><b></b><i></i><i></i><b></b><i></i><i></i></div></div><div class="doc-footer">DATAPULSE GLOBAL</div></div><div class="art-tag"><svg><use href="#i-check"/></svg> Ready to share</div></div>
-    </section>
-    <section class="metrics" aria-label="Batch overview">
-      <article class="metric"><div class="metric-icon neutral"><svg><use href="#i-file"/></svg></div><div><span>Documents</span><strong id="total-count">0</strong><small>Current batch</small></div></article>
-      <article class="metric"><div class="metric-icon blue"><svg><use href="#i-clock"/></svg></div><div><span>Remaining</span><strong id="pending-count">0</strong><small>Awaiting completion</small></div></article>
-      <article class="metric"><div class="metric-icon green"><svg><use href="#i-check"/></svg></div><div><span>Completed</span><strong id="success-count">0</strong><small>Standardized PDFs</small></div></article>
-      <article class="metric"><div class="metric-icon orange"><svg><use href="#i-alert"/></svg></div><div><span>Failed</span><strong id="failed-count">0</strong><small>Require attention</small></div></article>
-    </section>
+    <div class="page-heading"><div><h1>CV Standardizer</h1><p>Upload resumes, standardize them, and download your results.</p></div></div>
     <div class="workspace-grid">
       <section class="panel upload-panel" id="upload">
-        <div class="panel-head"><div><span class="step">01 / INGEST</span><h2>Upload documents</h2><p>Choose the resumes you want to standardize.</p></div><span class="panel-icon"><svg><use href="#i-upload"/></svg></span></div>
+        <div class="panel-head"><div class="heading-row"><span class="step">1</span><h2>Select CVs</h2></div></div>
         <input id="file-input" type="file" accept=".pdf,application/pdf" multiple hidden>
         <button class="dropzone" id="dropzone" type="button"><span class="drop-icon"><svg><use href="#i-upload"/></svg></span><strong>Drop your PDFs here</strong><span>or <b>browse files</b> from your device</span><small id="limits">PDF only · Up to 20 files per batch</small></button>
         <div class="file-list-head"><span id="selection-count">No files selected</span><button id="clear-files" class="text-btn" type="button" disabled>Clear all</button></div>
         <div id="file-list" class="file-list"></div>
-        <label class="consent"><input id="consent" type="checkbox"><span>I confirm these are fictional or properly anonymized CVs for free-tier testing, or that paid AI processing is authorized under the applicable service terms.</span></label>
+        <label class="consent"><input id="consent" type="checkbox"><span>I confirm these are anonymized or fictional CVs for free-tier testing, or authorized for paid AI processing.</span></label>
         <button id="start" class="primary-btn" disabled type="button"><svg><use href="#i-spark"/></svg><span>Analyze &amp; standardize</span><svg class="end-arrow"><use href="#i-arrow"/></svg></button>
         <p class="notice" id="notice" role="status"></p>
       </section>
       <section class="panel process-panel" id="activity">
-        <div class="panel-head"><div><span class="step">02 / PROCESS</span><h2>Processing activity</h2><p>Follow each document through the AI pipeline.</p></div><span class="status-pill" id="batch-state"><span></span> Ready</span></div>
+        <div class="panel-head"><div class="heading-row"><span class="step">2</span><h2>Processing</h2></div><span class="status-pill" id="batch-state"><span></span> Ready</span></div>
         <div class="progress-card"><div class="progress-top"><div><small>BATCH PROGRESS</small><strong id="progress-value">0<span>%</span></strong></div><span id="progress-label">Waiting for uploads</span></div><div class="progress-track" role="progressbar" id="progress-track" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-bar"></div></div></div>
-        <div class="pipeline"><div><span>1</span> Read PDF</div><i></i><div><span>2</span> Extract data</div><i></i><div><span>3</span> Generate</div></div>
-        <div class="log-header"><span>LIVE ACTIVITY</span><span class="live-indicator"><i></i> Session log</span></div><div class="log" id="log" role="log" aria-live="off"><p><span>·</span> Workspace ready. Upload PDFs to begin.</p></div>
+        <div class="stats"><div><strong id="total-count">0</strong><span>Selected</span></div><div><strong id="pending-count">0</strong><span>Remaining</span></div><div><strong id="success-count">0</strong><span>Completed</span></div><div><strong id="failed-count">0</strong><span>Failed</span></div></div>
+        <p id="current-task" class="current-task" aria-live="polite">Select PDFs to get started.</p>
+        <details class="details"><summary>Processing details</summary><div class="log" id="log" role="log" aria-live="off"><p>Workspace ready.</p></div></details>
       </section>
     </div>
     <section class="panel results-panel" id="results">
-      <div class="panel-head results-head"><div><span class="step">03 / EXPORT</span><h2>Standardized results</h2><p>Preview and download your generated documents before starting a new batch.</p></div><div class="actions"><button class="secondary-btn" id="reset" disabled type="button">New batch</button><a class="secondary-btn disabled" id="json-download"><svg><use href="#i-download"/></svg> JSON</a><a class="dark-btn disabled" id="zip-download"><svg><use href="#i-download"/></svg> Download ZIP</a></div></div>
+      <div class="panel-head results-head"><div class="heading-row"><span class="step">3</span><h2>Results</h2></div><div class="actions"><button class="secondary-btn" id="reset" disabled type="button">New batch</button><a class="secondary-btn disabled" id="json-download"><svg><use href="#i-download"/></svg> JSON</a><a class="dark-btn disabled" id="zip-download"><svg><use href="#i-download"/></svg> Download ZIP</a></div></div>
       <div class="empty" id="empty-results"><div class="empty-icon"><svg><use href="#i-file"/></svg></div><strong>No documents processed yet</strong><span>Your candidate files will appear here after processing.</span></div>
       <div class="table-wrap" id="table-wrap" hidden><table><thead><tr><th>Document / candidate</th><th>Status</th><th>Output</th><th>Actions</th></tr></thead><tbody id="results-body"></tbody></table></div>
     </section>
-    <footer><span>DataPulse Global <b>·</b> CV Studio</span><span>AI-assisted extraction · Verify all generated information</span></footer>
+    <footer>Verify generated CVs before sharing. Results are temporary.</footer>
   </main>
   <dialog id="preview-dialog"><div class="dialog-head"><strong id="preview-title">Document preview</strong><button class="icon-btn" id="close-preview" aria-label="Close preview"><svg><use href="#i-x"/></svg></button></div><iframe id="preview-frame" title="Generated CV preview"></iframe><div class="dialog-foot">If your browser cannot preview PDFs, use the download button in the results table.</div></dialog>
   <noscript>JavaScript is required for this workspace.</noscript>

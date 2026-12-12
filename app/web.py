@@ -96,6 +96,8 @@ def log_event(job, message):
 
 def friendly_error(exc):
     text = str(exc).lower()
+    if "no usable gemini credentials" in text:
+        return "No usable AI credentials remain. Check the server configuration."
     if "quota is 0" in text or "quota_limit_value" in text and "'0'" in text:
         return "Gemini project has zero quota. Check the assigned API project."
     if any(word in text for word in ("429", "resource_exhausted", "rate limit", "quota")):
